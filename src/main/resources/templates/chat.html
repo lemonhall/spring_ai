@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI聊天 - Spring AI 演示</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            height: 100vh;
+            overflow: hidden;
+        }
+        .chat-container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            max-width: 1000px;
+            margin: 0 auto;
+            background: white;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+        }
+        .chat-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            text-align: center;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .chat-header h1 {
+            margin: 0;
+            font-size: 1.5em;
+        }
+        .back-btn {
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+        }
+        .back-btn:hover {
+            background: rgba(255,255,255,0.3);
+        }
+        .status-indicator {
+            padding: 10px 20px;
+            text-align: center;
+            font-size: 14px;
+        }
+        .status-indicator.available {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .status-indicator.unavailable {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            background: #f8f9fa;
+        }
+        .message {
+            margin-bottom: 20px;
+            display: flex;
+            align-items: flex-start;
+        }
+        .message.user {
+            justify-content: flex-end;
+        }
+        .message.ai {
+            justify-content: flex-start;
+        }
+        .message-content {
+            max-width: 70%;
+            padding: 15px 20px;
+            border-radius: 20px;
+            word-wrap: break-word;
+            position: relative;
+        }
+        .message.user .message-content {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            margin-left: 20px;
+        }
+        .message.ai .message-content {
+            background: white;
+            color: #333;
+            border: 1px solid #e9ecef;
+            margin-right: 20px;
+        }
+        .message.ai .message-content pre {
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 5px;
+            overflow-x: auto;
+            margin: 10px 0;
+        }
+        .chat-input-container {
+            padding: 20px;
+            background: white;
+            border-top: 1px solid #e9ecef;
+        }
+        .function-tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+        .tab-btn {
+            padding: 8px 16px;
+            border: 1px solid #ddd;
+            background: #f8f9fa;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 14px;
+        }
+        .tab-btn.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-color: transparent;
+        }
+        .input-section {
+            display: none;
+        }
+        .input-section.active {
+            display: block;
+        }
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+            align-items: flex-end;
+        }
+        .input-field {
+            flex: 1;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 10px;
+            resize: vertical;
+            min-height: 20px;
+            font-family: inherit;
+        }
+        .select-field {
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 10px;
+            background: white;
+        }
+        .send-btn {
+            padding: 12px 25px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            white-space: nowrap;
+        }
+        .send-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        .send-btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            color: #666;
+        }
+        .loading.show {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="chat-container">
+        <div class="chat-header">
+            <a href="/" class="back-btn">← 返回首页</a>
+            <h1>🤖 AI助手</h1>
+            <div></div>
+        </div>
+
+        <div th:class="${aiServiceAvailable} ? 'status-indicator available' : 'status-indicator unavailable'">
+            <span th:if="${aiServiceAvailable}">
+                ✅ 已连接到 <span th:text="${aiServiceType}"></span>
+            </span>
+            <span th:unless="${aiServiceAvailable}">
+                ❌ AI服务未配置，功能受限
+            </span>
+        </div>
+
+        <div class="chat-messages" id="chatMessages">
+            <div class="message ai">
+                <div class="message-content">
+                    👋 你好！我是AI助手，可以帮你：<br>
+                    💬 <strong>聊天对话</strong> - 回答问题、提供建议<br>
+                    💻 <strong>代码生成</strong> - 根据描述生成代码<br>
+                    📝 <strong>文本总结</strong> - 总结长文本内容<br>
+                    🌍 <strong>语言翻译</strong> - 多语言翻译服务<br><br>
+                    请选择一个功能开始体验吧！
+                </div>
+            </div>
+        </div>
+
+        <div class="loading" id="loading">
+            AI正在思考中...
+        </div>
+
+        <div class="chat-input-container">
+            <div class="function-tabs">
+                <button class="tab-btn active" onclick="switchTab('chat')">💬 聊天</button>
+                <button class="tab-btn" onclick="switchTab('code')">💻 代码生成</button>
+                <button class="tab-btn" onclick="switchTab('summarize')">📝 文本总结</button>
+                <button class="tab-btn" onclick="switchTab('translate')">🌍 翻译</button>
+            </div>
+
+            <!-- 聊天输入 -->
+            <div class="input-section active" id="chat-section">
+                <div class="input-group">
+                    <textarea class="input-field" id="chatInput" placeholder="请输入你的问题..." rows="1"></textarea>
+                    <button class="send-btn" onclick="sendChat()">发送</button>
+                </div>
+            </div>
+
+            <!-- 代码生成输入 -->
+            <div class="input-section" id="code-section">
+                <div class="input-group">
+                    <textarea class="input-field" id="codeDescription" placeholder="描述你需要的代码功能..." rows="2"></textarea>
+                    <select class="select-field" id="codeLanguage">
+                        <option value="Java">Java</option>
+                        <option value="Python">Python</option>
+                        <option value="JavaScript">JavaScript</option>
+                        <option value="TypeScript">TypeScript</option>
+                        <option value="C++">C++</option>
+                        <option value="C#">C#</option>
+                        <option value="Go">Go</option>
+                        <option value="Rust">Rust</option>
+                    </select>
+                    <button class="send-btn" onclick="generateCode()">生成代码</button>
+                </div>
+            </div>
+
+            <!-- 文本总结输入 -->
+            <div class="input-section" id="summarize-section">
+                <div class="input-group">
+                    <textarea class="input-field" id="summarizeText" placeholder="请输入需要总结的文本..." rows="3"></textarea>
+                    <button class="send-btn" onclick="summarizeText()">总结</button>
+                </div>
+            </div>
+
+            <!-- 翻译输入 -->
+            <div class="input-section" id="translate-section">
+                <div class="input-group">
+                    <textarea class="input-field" id="translateText" placeholder="请输入需要翻译的文本..." rows="2"></textarea>
+                    <select class="select-field" id="targetLanguage">
+                        <option value="英语">英语</option>
+                        <option value="中文">中文</option>
+                        <option value="日语">日语</option>
+                        <option value="韩语">韩语</option>
+                        <option value="法语">法语</option>
+                        <option value="德语">德语</option>
+                        <option value="西班牙语">西班牙语</option>
+                        <option value="俄语">俄语</option>
+                    </select>
+                    <button class="send-btn" onclick="translateText()">翻译</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentTab = 'chat';
+
+        function switchTab(tab) {
+            // 更新tab按钮状态
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+
+            // 显示对应的输入区域
+            document.querySelectorAll('.input-section').forEach(section => section.classList.remove('active'));
+            document.getElementById(tab + '-section').classList.add('active');
+
+            currentTab = tab;
+        }
+
+        function addMessage(content, isUser = false) {
+            const messagesContainer = document.getElementById('chatMessages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${isUser ? 'user' : 'ai'}`;
+            
+            const contentDiv = document.createElement('div');
+            contentDiv.className = 'message-content';
+            contentDiv.innerHTML = content.replace(/\n/g, '<br>');
+            
+            messageDiv.appendChild(contentDiv);
+            messagesContainer.appendChild(messageDiv);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        function showLoading() {
+            document.getElementById('loading').classList.add('show');
+            document.querySelectorAll('.send-btn').forEach(btn => btn.disabled = true);
+        }
+
+        function hideLoading() {
+            document.getElementById('loading').classList.remove('show');
+            document.querySelectorAll('.send-btn').forEach(btn => btn.disabled = false);
+        }
+
+        async function sendRequest(url, data) {
+            showLoading();
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(data)
+                });
+                const result = await response.json();
+                hideLoading();
+                
+                if (result.success) {
+                    addMessage(result.content);
+                } else {
+                    addMessage('抱歉，处理请求时发生错误：' + (result.error || '未知错误'));
+                }
+            } catch (error) {
+                hideLoading();
+                addMessage('网络错误：' + error.message);
+            }
+        }
+
+        function sendChat() {
+            const input = document.getElementById('chatInput');
+            const message = input.value.trim();
+            if (!message) return;
+
+            addMessage(message, true);
+            input.value = '';
+            
+            sendRequest('/api/chat', { message: message });
+        }
+
+        function generateCode() {
+            const description = document.getElementById('codeDescription').value.trim();
+            const language = document.getElementById('codeLanguage').value;
+            if (!description) return;
+
+            addMessage(`请生成${language}代码：${description}`, true);
+            document.getElementById('codeDescription').value = '';
+            
+            sendRequest('/api/generate-code', { description: description, language: language });
+        }
+
+        function summarizeText() {
+            const text = document.getElementById('summarizeText').value.trim();
+            if (!text) return;
+
+            addMessage(`请总结以下文本：${text.substring(0, 100)}${text.length > 100 ? '...' : ''}`, true);
+            document.getElementById('summarizeText').value = '';
+            
+            sendRequest('/api/summarize', { text: text });
+        }
+
+        function translateText() {
+            const text = document.getElementById('translateText').value.trim();
+            const targetLanguage = document.getElementById('targetLanguage').value;
+            if (!text) return;
+
+            addMessage(`请翻译成${targetLanguage}：${text}`, true);
+            document.getElementById('translateText').value = '';
+            
+            sendRequest('/api/translate', { text: text, targetLanguage: targetLanguage });
+        }
+
+        // 回车发送消息
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                if (currentTab === 'chat') {
+                    sendChat();
+                } else if (currentTab === 'code') {
+                    generateCode();
+                } else if (currentTab === 'summarize') {
+                    summarizeText();
+                } else if (currentTab === 'translate') {
+                    translateText();
+                }
+            }
+        });
+
+        // 自动调整文本框高度
+        document.querySelectorAll('textarea').forEach(textarea => {
+            textarea.addEventListener('input', function() {
+                this.style.height = 'auto';
+                this.style.height = this.scrollHeight + 'px';
+            });
+        });
+    </script>
+</body>
+</html>
